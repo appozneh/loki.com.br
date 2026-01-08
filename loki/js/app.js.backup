@@ -1,0 +1,756 @@
+// State Management
+const state = {
+    currentUser: null,
+    transactions: [],
+    theme: 'dark'
+};
+
+// DOM Elements
+const app = document.getElementById('app');
+
+// Initialization
+document.addEventListener('DOMContentLoaded', () => {
+    console.log('Loki Gestão Financeira Initialized');
+    loadState();
+    render();
+});
+
+function loadState() {
+    const savedUser = localStorage.getItem('loki_user');
+    if (savedUser) {
+        state.currentUser = JSON.parse(savedUser);
+    }
+
+    const savedTransactions = localStorage.getItem('loki_transactions');
+    if (savedTransactions) {
+        state.transactions = JSON.parse(savedTransactions);
+    }
+
+    const savedTheme = localStorage.getItem('loki_theme');
+    if (savedTheme) {
+        state.theme = savedTheme;
+        document.documentElement.setAttribute('data-theme', state.theme);
+    }
+}
+
+function render() {
+    if (!state.currentUser) {
+        renderAuth();
+    } else {
+        renderDashboard();
+    }
+}
+
+// Auth Logic
+function login(email, password) {
+    const users = JSON.parse(localStorage.getItem('loki_users') || '[]');
+    const user = users.find(u => u.email === email && u.password === password);
+
+    if (user) {
+        state.currentUser = user;
+        localStorage.setItem('loki_user', JSON.stringify(user));
+        render();
+        return true;
+    }
+    return false;
+}
+
+function register(name, email, password) {
+    const users = JSON.parse(localStorage.getItem('loki_users') || '[]');
+
+    if (users.find(u => u.email === email)) {
+        alert('Email já cadastrado!');
+        return false;
+    }
+
+    const newUser = {
+        id: Date.now().toString(),
+        name,
+        email,
+        password, // In a real app, hash this!
+        createdAt: new Date().toISOString()
+    };
+
+    users.push(newUser);
+    localStorage.setItem('loki_users', JSON.stringify(users));
+
+    // Auto login after register
+    state.currentUser = newUser;
+    localStorage.setItem('loki_user', JSON.stringify(newUser));
+    render();
+    return true;
+}
+
+function logout() {
+    state.currentUser = null;
+    localStorage.removeItem('loki_user');
+    render();
+}
+
+// Render Functions
+function renderAuth(view = 'login') {
+    const html = `
+        <div class="auth-container flex-center">
+            <div class="glass auth-box">
+                <div class="text-center mb-4">
+                    <h1 class="logo-text">Loki <span class="text-accent">Finance</span></h1>
+                    <p class="text-secondary">Gestão Financeira Inteligente</p>
+                </div>
+
+                ${view === 'login' ? renderLoginForm() : renderRegisterForm()}
+            </div>
+        </div>
+    `;
+    app.innerHTML = html;
+
+    // Add Event Listeners
+    if (view === 'login') {
+        document.getElementById('loginForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = e.target.email.value;
+            const password = e.target.password.value;
+            if (!login(email, password)) {
+                alert('Credenciais inválidas!');
+            }
+        });
+        document.getElementById('showRegister').addEventListener('click', (e) => {
+            e.preventDefault();
+            renderAuth('register');
+        });
+    } else {
+        document.getElementById('registerForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = e.target.name.value;
+            const email = e.target.email.value;
+            const password = e.target.password.value;
+            register(name, email, password);
+        });
+        document.getElementById('showLogin').addEventListener('click', (e) => {
+            e.preventDefault();
+            renderAuth('login');
+        });
+    }
+}
+
+function renderLoginForm() {
+    return `
+        <form id="loginForm">
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" name="email" class="glass-input w-full" required placeholder="seu@email.com">
+            </div>
+            <div class="form-group">
+                <label>Senha</label>
+                <input type="password" name="password" class="glass-input w-full" required placeholder="******">
+            </div>
+            <button type="submit" class="btn-loki w-full mb-4">Entrar</button>
+            <p class="text-center text-sm">
+                Não tem conta? <a href="#" id="showRegister" class="text-accent">Cadastre-se</a>
+            </p>
+        </form>
+    `;
+}
+
+function renderRegisterForm() {
+    return `
+        <form id="registerForm">
+            <div class="form-group">
+                <label>Nome</label>
+                <input type="text" name="name" class="glass-input w-full" required placeholder="Seu Nome">
+            </div>
+            <div class="form-group">
+                <label>Email</label>
+                <input type="email" name="email" class="glass-input w-full" required placeholder="seu@email.com">
+            </div>
+            <div class="form-group">
+                <label>Senha</label>
+                <input type="password" name="password" class="glass-input w-full" required placeholder="******">
+            </div>
+            <button type="submit" class="btn-loki w-full mb-4">Criar Conta</button>
+            <p class="text-center text-sm">
+                Já tem conta? <a href="#" id="showLogin" class="text-accent">Faça Login</a>
+            </p>
+        </form>
+    `;
+}
+
+// Navigation
+function navigateTo(view) {
+    const views = {
+        'dashboard': renderDashboard,
+        'finance': renderFinancial,
+        'reports': renderReports,
+        'invoice': renderInvoice,
+        'settings': renderSettings
+    };
+
+    if (views[view]) {
+        views[view]();
+        updateActiveNavItem(view);
+    }
+}
+
+function updateActiveNavItem(view) {
+    document.querySelectorAll('.nav-links li').forEach(li => {
+        li.classList.remove('active');
+        if (li.dataset.view === view) {
+            li.classList.add('active');
+        }
+    });
+}
+
+// Dashboard Logic
+function getDashboardData() {
+    const transactions = state.transactions;
+    const income = transactions
+        .filter(t => t.type === 'income')
+        .reduce((acc, t) => acc + Number(t.amount), 0);
+    const expense = transactions
+        .filter(t => t.type === 'expense')
+        .reduce((acc, t) => acc + Number(t.amount), 0);
+
+    return {
+        income,
+        expense,
+        total: income - expense
+    };
+}
+
+function formatCurrency(value) {
+    return new Intl.NumberFormat('pt-BR', {
+        style: 'currency',
+        currency: 'BRL'
+    }).format(value);
+            <div class="logo mb-4">
+                <h2>Loki</h2>
+            </div>
+            <ul class="nav-links">
+                <li class="${activeView === 'dashboard' ? 'active' : ''}" onclick="navigateTo('dashboard')">
+                    <i class="fas fa-home"></i> Dashboard
+                </li>
+                <li class="${activeView === 'finance' ? 'active' : ''}" onclick="navigateTo('finance')">
+                    <i class="fas fa-wallet"></i> Financeiro
+                </li>
+                <li class="${activeView === 'reports' ? 'active' : ''}" onclick="navigateTo('reports')">
+                    <i class="fas fa-chart-pie"></i> Relatórios
+                </li>
+                <li class="${activeView === 'invoice' ? 'active' : ''}" onclick="navigateTo('invoice')">
+                    <i class="fas fa-file-invoice"></i> Simulador NF
+                </li>
+                <li class="${activeView === 'settings' ? 'active' : ''}" onclick="navigateTo('settings')">
+                    <i class="fas fa-cog"></i> Configurações
+                </li>
+            </ul>
+            <div class="user-profile mt-auto">
+                <div class="avatar">
+                    ${state.currentUser.name.charAt(0)}
+                </div>
+                <div class="user-info">
+                    <span>${state.currentUser.name}</span>
+                    <small onclick="logout()" style="cursor:pointer; color: var(--verde-acentuado);">Sair</small>
+                </div>
+            </div>
+        </nav >
+        `;
+}
+
+// Financial Logic
+function addTransaction(transaction) {
+    state.transactions.push(transaction);
+    saveTransactions();
+    renderFinancial();
+}
+
+function deleteTransaction(id) {
+    if (confirm('Tem certeza que deseja excluir?')) {
+        state.transactions = state.transactions.filter(t => t.id !== id);
+        saveTransactions();
+        renderFinancial();
+    }
+}
+
+function saveTransactions() {
+    localStorage.setItem('loki_transactions', JSON.stringify(state.transactions));
+}
+
+// Render Financial
+function renderFinancial() {
+    const transactions = state.transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    app.innerHTML = `
+        < div class="dashboard-layout" >
+            ${ renderSidebar('finance') }
+    <main class="content">
+        <header class="glass mb-4 flex-between">
+            <h2>Financeiro</h2>
+            <button class="btn-loki" onclick="showTransactionModal()">
+                <i class="fas fa-plus"></i> Nova Transação
+            </button>
+        </header>
+
+        <!-- Filters -->
+        <div class="glass mb-4 p-4 flex-between" style="padding: 1rem;">
+            <div class="flex-center" style="gap: 1rem;">
+                <input type="text" id="search" placeholder="Buscar..." class="glass-input" onkeyup="filterTransactions()">
+                    <select id="filterType" class="glass-input" onchange="filterTransactions()">
+                        <option value="all">Todos</option>
+                        <option value="income">Receitas</option>
+                        <option value="expense">Despesas</option>
+                    </select>
+            </div>
+        </div>
+
+        <!-- Table -->
+        <div class="glass" style="overflow-x: auto;">
+            <table class="w-full">
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Descrição</th>
+                        <th>Categoria</th>
+                        <th>Valor</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="transactionTableBody">
+                    ${transactions.map(t => renderTransactionRow(t)).join('')}
+                </tbody>
+            </table>
+        </div>
+    </main>
+        </div >
+        ${ renderTransactionModal() }
+    `;
+}
+
+function renderTransactionRow(t) {
+    return `
+        < tr >
+            <td>${new Date(t.date).toLocaleDateString('pt-BR')}</td>
+            <td>${t.description}</td>
+            <td><span class="badge badge-${t.type}">${t.category}</span></td>
+            <td class="${t.type === 'income' ? 'text-success' : 'text-danger'}">
+                ${formatCurrency(t.amount)}
+            </td>
+            <td>
+                <button class="btn-icon" onclick="deleteTransaction('${t.id}')">
+                    <i class="fas fa-trash text-danger"></i>
+                </button>
+            </td>
+        </tr >
+        `;
+}
+
+function renderTransactionModal() {
+    return `
+        < div id = "transactionModal" class="modal hidden" >
+            <div class="modal-content glass">
+                <div class="flex-between mb-4">
+                    <h3>Nova Transação</h3>
+                    <button class="btn-icon" onclick="closeTransactionModal()"><i class="fas fa-times"></i></button>
+                </div>
+                <form id="transactionForm" onsubmit="handleTransactionSubmit(event)">
+                    <div class="form-group">
+                        <label>Tipo</label>
+                        <select name="type" class="glass-input w-full" required>
+                            <option value="income">Receita</option>
+                            <option value="expense">Despesa</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Descrição</label>
+                        <input type="text" name="description" class="glass-input w-full" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Valor</label>
+                        <input type="number" step="0.01" name="amount" class="glass-input w-full" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Categoria</label>
+                        <input type="text" name="category" class="glass-input w-full" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Data</label>
+                        <input type="date" name="date" class="glass-input w-full" required value="${new Date().toISOString().split('T')[0]}">
+                    </div>
+                    <button type="submit" class="btn-loki w-full">Salvar</button>
+                </form>
+            </div>
+        </div >
+        `;
+}
+
+// Modal & Form Handlers
+window.showTransactionModal = () => {
+    document.getElementById('transactionModal').classList.remove('hidden');
+};
+
+window.closeTransactionModal = () => {
+    document.getElementById('transactionModal').classList.add('hidden');
+};
+
+window.handleTransactionSubmit = (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const transaction = {
+        id: Date.now().toString(),
+        type: form.type.value,
+        description: form.description.value,
+        amount: Number(form.amount.value),
+        category: form.category.value,
+        date: form.date.value
+    };
+
+    addTransaction(transaction);
+    closeTransactionModal();
+};
+
+window.filterTransactions = () => {
+    const search = document.getElementById('search').value.toLowerCase();
+    const type = document.getElementById('filterType').value;
+
+    const filtered = state.transactions.filter(t => {
+        const matchesSearch = t.description.toLowerCase().includes(search) || t.category.toLowerCase().includes(search);
+        const matchesType = type === 'all' || t.type === type;
+        return matchesSearch && matchesType;
+    });
+
+    const tbody = document.getElementById('transactionTableBody');
+    tbody.innerHTML = filtered.map(t => renderTransactionRow(t)).join('');
+};
+
+// Reports Logic
+function renderReports() {
+    app.innerHTML = `
+        < div class="dashboard-layout" >
+            ${ renderSidebar('reports') }
+    <main class="content">
+        <header class="glass mb-4 flex-between">
+            <h2>Relatórios</h2>
+            <button class="btn-loki" onclick="exportCSV()">
+                <i class="fas fa-download"></i> Exportar CSV
+            </button>
+        </header>
+
+        <div class="grid-cards mb-4">
+            <div class="glass card" style="grid-column: span 2;">
+                <h3>Fluxo Financeiro</h3>
+                <div style="height: 300px;">
+                    <canvas id="financeChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </main>
+        </div >
+        `;
+
+    setTimeout(renderChart, 100);
+}
+
+function renderChart() {
+    const ctx = document.getElementById('financeChart').getContext('2d');
+
+    // Group data by date
+    const transactions = state.transactions.sort((a, b) => new Date(a.date) - new Date(b.date));
+    const dates = [...new Set(transactions.map(t => t.date))];
+
+    const incomeData = dates.map(date => {
+        return transactions
+            .filter(t => t.date === date && t.type === 'income')
+            .reduce((acc, t) => acc + Number(t.amount), 0);
+    });
+
+    const expenseData = dates.map(date => {
+        return transactions
+            .filter(t => t.date === date && t.type === 'expense')
+            .reduce((acc, t) => acc + Number(t.amount), 0);
+    });
+
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: dates.map(d => new Date(d).toLocaleDateString('pt-BR')),
+            datasets: [
+                {
+                    label: 'Receitas',
+                    data: incomeData,
+                    borderColor: '#2AFFB7',
+                    backgroundColor: 'rgba(42, 255, 183, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                },
+                {
+                    label: 'Despesas',
+                    data: expenseData,
+                    borderColor: '#FF5555',
+                    backgroundColor: 'rgba(255, 85, 85, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    labels: {
+                        color: '#a0aec0'
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    grid: {
+                        color: 'rgba(255, 255, 255, 0.1)'
+                    },
+                    ticks: {
+                        color: '#a0aec0'
+                    }
+                },
+                x: {
+                    grid: {
+                        color: 'rgba(255, 255, 255, 0.1)'
+                    },
+                    ticks: {
+                        color: '#a0aec0'
+                    }
+                }
+            }
+        }
+    });
+}
+
+window.exportCSV = () => {
+    const transactions = state.transactions;
+    const headers = ['Data', 'Descrição', 'Categoria', 'Tipo', 'Valor'];
+    const csvContent = [
+        headers.join(','),
+        ...transactions.map(t => [
+            t.date,
+            `"${t.description}"`,
+            `"${t.category}"`,
+            t.type,
+            t.amount
+        ].join(','))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'loki_financeiro.csv';
+    link.click();
+};
+
+// Invoice Logic
+function renderInvoice() {
+    app.innerHTML = `
+        < div class="dashboard-layout" >
+            ${ renderSidebar('invoice') }
+    <main class="content">
+        <header class="glass mb-4 flex-between">
+            <h2>Simulador de Nota Fiscal</h2>
+        </header>
+
+        <div class="glass card p-4" style="max-width: 800px; margin: 0 auto;">
+            <form id="invoiceForm" onsubmit="generatePDF(event)">
+                <h3 class="mb-4">Dados do Emitente</h3>
+                <div class="form-group">
+                    <label>Nome da Empresa</label>
+                    <input type="text" name="companyName" class="glass-input w-full" value="${state.currentUser.name}" required>
+                </div>
+
+                <h3 class="mb-4 mt-4">Dados do Cliente</h3>
+                <div class="form-group">
+                    <label>Nome do Cliente</label>
+                    <input type="text" name="clientName" class="glass-input w-full" required>
+                </div>
+                <div class="form-group">
+                    <label>CNPJ/CPF</label>
+                    <input type="text" name="clientDoc" class="glass-input w-full" required>
+                </div>
+
+                <h3 class="mb-4 mt-4">Serviço</h3>
+                <div class="form-group">
+                    <label>Descrição do Serviço</label>
+                    <textarea name="description" class="glass-input w-full" rows="3" required></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Valor Total (R$)</label>
+                    <input type="number" step="0.01" name="amount" class="glass-input w-full" required>
+                </div>
+
+                <button type="submit" class="btn-loki w-full mt-4">
+                    <i class="fas fa-file-pdf"></i> Gerar PDF
+                </button>
+            </form>
+        </div>
+    </main>
+        </div >
+        `;
+}
+
+window.generatePDF = (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+
+    // Colors
+    const primaryColor = '#1A8F6A';
+
+    // Header
+    doc.setFillColor(primaryColor);
+    doc.rect(0, 0, 210, 40, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(22);
+    doc.text('NOTA FISCAL DE SERVIÇO', 105, 25, { align: 'center' });
+
+    // Content
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(12);
+
+    let y = 60;
+
+    // Emitente
+    doc.setFontSize(14);
+    doc.setTextColor(primaryColor);
+    doc.text('EMITENTE', 20, y);
+    y += 10;
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text(form.companyName.value, 20, y);
+
+    y += 20;
+
+    // Cliente
+    doc.setFontSize(14);
+    doc.setTextColor(primaryColor);
+    doc.text('TOMADOR DO SERVIÇO', 20, y);
+    y += 10;
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`Nome: ${ form.clientName.value } `, 20, y);
+    y += 7;
+    doc.text(`CPF / CNPJ: ${ form.clientDoc.value } `, 20, y);
+
+    y += 20;
+
+    // Serviço
+    doc.setFillColor(240, 240, 240);
+    doc.rect(20, y, 170, 10, 'F');
+    doc.setFontSize(10);
+    doc.text('DESCRIÇÃO DO SERVIÇO', 25, y + 7);
+    doc.text('VALOR', 160, y + 7);
+
+    y += 15;
+    doc.setFontSize(12);
+    doc.text(form.description.value, 25, y);
+    doc.text(`R$ ${ Number(form.amount.value).toFixed(2) } `, 160, y);
+
+    // Total
+    y += 50;
+    doc.setDrawColor(primaryColor);
+    doc.line(20, y, 190, y);
+    y += 10;
+    doc.setFontSize(14);
+    doc.setTextColor(primaryColor);
+    doc.text(`TOTAL A PAGAR: R$ ${ Number(form.amount.value).toFixed(2) } `, 190, y, { align: 'right' });
+
+    // Footer
+    doc.setFontSize(10);
+    doc.setTextColor(150, 150, 150);
+    doc.text('Este documento é uma simulação gerada pelo Loki Gestão Financeira', 105, 280, { align: 'center' });
+
+    doc.save('nota-fiscal-loki.pdf');
+};
+
+// Settings Logic
+function renderSettings() {
+    app.innerHTML = `
+        < div class="dashboard-layout" >
+            ${ renderSidebar('settings') }
+    <main class="content">
+        <header class="glass mb-4"><h2>Configurações</h2></header>
+
+        <div class="grid-cards">
+            <div class="glass card">
+                <h3 class="mb-4">Perfil do Usuário</h3>
+                <form onsubmit="updateProfile(event)">
+                    <div class="form-group">
+                        <label>Nome</label>
+                        <input type="text" name="name" class="glass-input w-full" value="${state.currentUser.name}" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" name="email" class="glass-input w-full" value="${state.currentUser.email}" readonly style="opacity: 0.7; cursor: not-allowed;">
+                    </div>
+                    <button type="submit" class="btn-loki">Salvar Alterações</button>
+                </form>
+            </div>
+
+            <div class="glass card">
+                <h3 class="mb-4">Aparência</h3>
+                <div class="flex-between">
+                    <span>Tema Escuro</span>
+                    <label class="switch">
+                        <input type="checkbox" id="themeToggle" ${state.theme === 'dark' ? 'checked' : ''} onchange="toggleTheme()">
+                            <span class="slider round"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="glass card">
+                <h3 class="mb-4 text-danger">Zona de Perigo</h3>
+                <button onclick="logout()" class="btn-loki" style="background: var(--text-danger);">
+                    <i class="fas fa-sign-out-alt"></i> Sair da Conta
+                </button>
+            </div>
+        </div>
+    </main>
+        </div >
+        `;
+}
+
+window.updateProfile = (e) => {
+    e.preventDefault();
+    const name = e.target.name.value;
+
+    state.currentUser.name = name;
+    localStorage.setItem('loki_user', JSON.stringify(state.currentUser));
+
+    // Update users array
+    const users = JSON.parse(localStorage.getItem('loki_users') || '[]');
+    const userIndex = users.findIndex(u => u.email === state.currentUser.email);
+    if (userIndex !== -1) {
+        users[userIndex].name = name;
+        localStorage.setItem('loki_users', JSON.stringify(users));
+    }
+
+    alert('Perfil atualizado com sucesso!');
+    renderSettings(); // Re-render to update sidebar name
+};
+
+window.toggleTheme = () => {
+    const newTheme = state.theme === 'dark' ? 'light' : 'dark';
+    state.theme = newTheme;
+    localStorage.setItem('loki_theme', newTheme);
+    document.documentElement.setAttribute('data-theme', newTheme);
+
+    // Update CSS variables based on theme
+    if (newTheme === 'light') {
+        document.documentElement.style.setProperty('--bg-color', '#f0f2f5');
+        document.documentElement.style.setProperty('--text-primary', '#1a202c');
+        document.documentElement.style.setProperty('--text-secondary', '#4a5568');
+        document.documentElement.style.setProperty('--glass-bg', 'rgba(255, 255, 255, 0.7)');
+        document.documentElement.style.setProperty('--glass-border', 'rgba(200, 200, 200, 0.5)');
+        document.documentElement.style.setProperty('--glass-shadow', '0 8px 32px 0 rgba(31, 38, 135, 0.1)');
+    } else {
+        document.documentElement.style.setProperty('--bg-color', '#0C1F17');
+        document.documentElement.style.setProperty('--text-primary', '#ffffff');
+        document.documentElement.style.setProperty('--text-secondary', '#a0aec0');
+        document.documentElement.style.setProperty('--glass-bg', 'rgba(255, 255, 255, 0.05)');
+        document.documentElement.style.setProperty('--glass-border', 'rgba(255, 255, 255, 0.1)');
+        document.documentElement.style.setProperty('--glass-shadow', '0 8px 32px 0 rgba(0, 0, 0, 0.37)');
+    }
+};
